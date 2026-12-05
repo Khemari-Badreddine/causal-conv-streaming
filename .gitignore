@@ -1,0 +1,37 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+.ipynb_checkpoints/
+
+# Virtual env
+.venv/
+venv/
+
+# Model weights and caches (never commit checkpoints)
+*.safetensors
+*.bin
+*.pt
+*.pth
+*.ckpt
+.cache/
+hf_cache/
+
+# Audio and data
+*.wav
+*.flac
+*.mp3
+*.ogg
+data/
+
+# Outputs (commit the final plot on purpose with: git add -f plot.png)
+outputs/
+
+# OS / editor
+.DS_Store
+.vscode/
+.idea/
+
+# Secrets
+.env
