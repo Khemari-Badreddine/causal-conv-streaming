@@ -1,7 +1,8 @@
 from transformers import VoxtralRealtimeEncoderConfig, VoxtralRealtimeEncoder
 from transformers.models.voxtral_realtime.modeling_voxtral_realtime import (
     VoxtralRealtimeConv1dPaddingCache,
-    VoxtralRealtimeConv1dCacheLayer
+    VoxtralRealtimeConv1dCacheLayer,
+    VoxtralRealtimeEmbedder
 )
 
 import torch
@@ -32,7 +33,8 @@ print("\n--- VoxtralRealtimeConv1dPaddingCache.update ---")
 print(inspect.getsource(VoxtralRealtimeConv1dPaddingCache.update))
 print("\n--- VoxtralRealtimeConv1dCacheLayer.update ---")
 print(inspect.getsource(VoxtralRealtimeConv1dCacheLayer.update))
-
+print("--- VoxtralRealtimeEmbedder.forward ---")
+print(inspect.getsource(VoxtralRealtimeEmbedder.forward))
 
 encoder.eval()
 
