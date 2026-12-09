@@ -17,22 +17,32 @@ breaks if it doesn't?
 
 ## Result
 
-On a real clip (`jfk.wav`, 1096 mel frames → 137 chunks of 8 frames), every
-run is compared row by row with the matching offline (whole-clip) output:
+![Per-row error of three streaming runs vs offline, first 10 chunks](errors_plot.png)
 
-| Run | Compared with | Mean error | Max error | What happens |
+On a real clip (`jfk.wav`, 1096 mel frames → 137 chunks of 8 frames, 4 output
+rows per chunk), every run is compared row by row with the matching offline
+(whole-clip) output:
+
+| Run | Compared with | Mean error | Max error | Which rows break |
 |---|---|---|---|---|
-| (a) causal + padding cache | causal offline | 7.1e-07 | 1.7e-06 | **Matches** (float rounding only) |
-| (b) causal, no cache | causal offline | 0.87 | 3.10 | First 2 output rows of every chunk (after the first) are wrong |
-| (d) lookahead + cache | lookahead offline | 0.39 | 2.41 | Last output row of every chunk is wrong: its future frame hasn't arrived |
+| (a) causal + padding cache | causal offline | 7.1e-07 | 1.7e-06 | None: flat at float32 rounding, no drift across chunks |
+| (b) causal, no cache | causal offline | 0.87 | 3.10 | First 2 rows of every chunk after the first (rows 4–5, 8–9, …) |
+| (d) lookahead + cache | lookahead offline | 0.39 | 2.41 | Last row of every chunk (rows 3, 7, 11, …): its future frame hasn't arrived |
 
-The averages fit the pattern: (b) breaks 2 of every 4 rows, (d) 1 of every 4.
+Why those rows:
+- **(b)** Without the cache, each chunk starts with zeros instead of history.
+  conv1's first 2 outputs are wrong, and conv2's first 2 rows read them. The
+  first chunk is fine because offline also pads the start with zeros.
+- **(d)** The cache supplies the past, but the frame after each chunk doesn't
+  exist yet, so the last row of every chunk sees zeros instead of the future.
+  (The very last chunk is fine: offline also pads the end of the clip.)
+- **(a)** The ~1e-6 differences come from float32 summation order (each
+  output sums hundreds of products), not from missing data. They don't grow
+  from chunk to chunk.
 
 **Takeaway:** causal convs are necessary but not sufficient. You also need
-to carry `kernel - stride` input frames per conv across chunk boundaries,
-and to size chunks as a multiple of the total stride.
-
-<!-- Step 4: per-row error plot with chunk boundaries goes here -->
+to carry `kernel - stride` input frames per conv across chunk boundaries, and
+to size chunks as a multiple of the total stride.
 
 ## Step 1: what Voxtral's conv stem looks like
 
@@ -76,11 +86,12 @@ shifted by one frame. The cache can't fix this; chunk sizing can.
 ## Step 3: the experiment
 
 `experiment.py` loads a clip, computes a 128-bin log-mel spectrogram (10 ms
-hop), trims it to a multiple of 8 frames, and runs the four cases above with
+hop), trims it to a multiple of 8 frames, and runs the cases above with
 **the same weights** (the lookahead stem loads the causal stem's
-`state_dict`). Per-row errors are saved to `errors.pt` for plotting.
+`state_dict`). Per-row errors are saved to `errors.pt`; `plot_errors.py`
+draws the figure.
 
-Note: (c) lookahead offline vs causal offline isn't a streaming error. It's two
+Note: lookahead offline vs causal offline isn't a streaming error. It's two
 different functions with the same weights, which is why (d) is compared with
 lookahead offline instead.
 
@@ -90,12 +101,13 @@ lookahead offline instead.
 python inspect_voxtral.py   # step 1
 python causal_conv.py       # step 2 sanity test
 python experiment.py        # step 3 (needs jfk.wav in the repo root)
+python plot_errors.py       # step 4
 ```
 
 ## Roadmap
 - [x] Inspect Voxtral's conv stem and padding cache
 - [x] Causal / lookahead conv stem with my own padding cache
 - [x] Experiment: offline vs chunked, per-row errors
-- [ ] Plot per-row error with chunk boundaries (log scale)
+- [x] Plot per-row error with chunk boundaries (log scale)
 - [ ] Report relative error (error / typical output magnitude)
 - [ ] Check against the real Voxtral conv weights
