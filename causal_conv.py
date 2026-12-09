@@ -75,14 +75,7 @@ class SwitchableConv1d(nn.Conv1d):
         return super().forward(x)
 
 
-# Quick shape check for stride=1 and stride=2
-x = torch.randn(1, 128, 100)
 
-for stride in (1, 2):
-    causal = SwitchableConv1d(128, 1280, kernel_size=3, stride=stride, mode="causal")
-    sym = SwitchableConv1d(128, 1280, kernel_size=3, stride=stride, mode="lookahead")
-
-    print(f"\nstride={stride} | causal: {causal(x).shape} | lookahead: {sym(x).shape} \n")
     
 
 class ConvStem(nn.Module):
@@ -96,25 +89,36 @@ class ConvStem(nn.Module):
         x = F.gelu(self.conv2(x, cache=cache))
         return x.permute(0, 2, 1)
 
+if __name__ == "__main__":
+    
+    # Quick shape check for stride=1 and stride=2
+    x = torch.randn(1, 128, 100)
 
-torch.manual_seed(0)
+    for stride in (1, 2):
+        causal = SwitchableConv1d(128, 1280, kernel_size=3, stride=stride, mode="causal")
+        sym = SwitchableConv1d(128, 1280, kernel_size=3, stride=stride, mode="lookahead")
 
-stem = ConvStem(128, 64, mode="causal")
-stem.eval()
-x = torch.randn(1, 128, 64)
+        print(f"\nstride={stride} | causal: {causal(x).shape} | lookahead: {sym(x).shape} \n")
+    
+    
+    torch.manual_seed(0)
+    
+    stem = ConvStem(128, 64, mode="causal")
+    stem.eval()
+    x = torch.randn(1, 128, 64)
 
-with torch.no_grad():
-    offline = stem(x)
+    with torch.no_grad():
+        offline = stem(x)
 
-    cache = PaddingCache()
-    chunks = [stem(chunk, cache=cache) for chunk in x.split(8, dim=-1)]
-    streamed = torch.cat(chunks, dim=1)  # dim=1 because of permute(0, 2, 1)
+        cache = PaddingCache()
+        chunks = [stem(chunk, cache=cache) for chunk in x.split(8, dim=-1)]
+        streamed = torch.cat(chunks, dim=1)  # dim=1 because of permute(0, 2, 1)
 
-match = torch.allclose(offline, streamed, atol=1e-6)
-print(f"Offline shape:  {offline.shape}")
-print(f"Streamed shape: {streamed.shape}")
-print(f"Match (causal): {match}")
+    match = torch.allclose(offline, streamed, atol=1e-6)
+    print(f"Offline shape:  {offline.shape}")
+    print(f"Streamed shape: {streamed.shape}")
+    print(f"Match (causal): {match}")
 
-if not match:
-    per_frame_diff = (offline - streamed).abs().max(dim=-1).values
-    print("Per-frame max diff:", per_frame_diff)
+    if not match:
+        per_frame_diff = (offline - streamed).abs().max(dim=-1).values
+        print("Per-frame max diff:", per_frame_diff)

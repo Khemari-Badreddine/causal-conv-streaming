@@ -19,14 +19,11 @@ venv/
 hf_cache/
 
 # Audio and data
-*.wav
 *.flac
 *.mp3
 *.ogg
 data/
 
-# Outputs (commit the final plot on purpose with: git add -f plot.png)
-outputs/
 
 # OS / editor
 .DS_Store
