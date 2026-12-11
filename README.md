@@ -19,15 +19,24 @@ breaks if it doesn't?
 
 ![Per-row error of three streaming runs vs offline, first 10 chunks](errors_plot.png)
 
-On a real clip (`jfk.wav`, 1096 mel frames → 137 chunks of 8 frames, 4 output
-rows per chunk), every run is compared row by row with the matching offline
-(whole-clip) output:
+On a real clip (`jfk.wav`, 1096 mel frames → 137 chunks of 8 frames → 548
+output rows, 4 per chunk), every run is compared row by row with the matching
+offline (whole-clip) output.
 
-| Run | Compared with | Mean error | Max error | Which rows break |
-|---|---|---|---|---|
-| (a) causal + padding cache | causal offline | 7.1e-07 | 1.7e-06 | None: flat at float32 rounding, no drift across chunks |
-| (b) causal, no cache | causal offline | 0.87 | 3.10 | First 2 rows of every chunk after the first (rows 4–5, 8–9, …) |
-| (d) lookahead + cache | lookahead offline | 0.39 | 2.41 | Last row of every chunk (rows 3, 7, 11, …): its future frame hasn't arrived |
+- **Absolute error:** the largest difference across a row's channels.
+- **Relative error:** that, divided by the mean absolute value of the offline
+  output (~0.5). A relative error of 1 means "off by as much as a typical
+  output value".
+
+| Run | Compared with | Abs mean | Abs max | Rel mean | Rel max | Which rows break |
+|---|---|---|---|---|---|---|
+| (a) causal + padding cache | causal offline | 7.1e-07 | 1.7e-06 | 1.4e-06 | 3.4e-06 | None: float32 rounding, no drift across chunks |
+| (b) causal, no cache | causal offline | 0.87 | 3.10 | 1.75 | 6.23 | First 2 rows of every chunk after the first (rows 4–5, 8–9, …) |
+| (d) lookahead + cache | lookahead offline | 0.39 | 2.41 | 0.78 | 4.85 | Last row of every chunk (rows 3, 7, 11, …) |
+
+The broken rows aren't slightly off: they're wrong by up to ~6× a typical
+output value. The averages fit the patterns: (b) breaks 2 of every 4 rows,
+(d) 1 of every 4.
 
 Why those rows:
 - **(b)** Without the cache, each chunk starts with zeros instead of history.
@@ -88,12 +97,12 @@ shifted by one frame. The cache can't fix this; chunk sizing can.
 `experiment.py` loads a clip, computes a 128-bin log-mel spectrogram (10 ms
 hop), trims it to a multiple of 8 frames, and runs the cases above with
 **the same weights** (the lookahead stem loads the causal stem's
-`state_dict`). Per-row errors are saved to `errors.pt`; `plot_errors.py`
-draws the figure.
+`state_dict`). Absolute and relative per-row errors are saved to `errors.pt`;
+`plot_errors.py` draws the figure.
 
-Note: lookahead offline vs causal offline isn't a streaming error. It's two
-different functions with the same weights, which is why (d) is compared with
-lookahead offline instead.
+Note: lookahead offline vs causal offline (rel mean 1.60) isn't a streaming
+error. It's two different functions with the same weights, which is why (d)
+is compared with lookahead offline instead.
 
 ## Run it
 
@@ -109,5 +118,9 @@ python plot_errors.py       # step 4
 - [x] Causal / lookahead conv stem with my own padding cache
 - [x] Experiment: offline vs chunked, per-row errors
 - [x] Plot per-row error with chunk boundaries (log scale)
-- [ ] Report relative error (error / typical output magnitude)
+- [x] Report relative error
 - [ ] Check against the real Voxtral conv weights
+
+## License
+
+MIT, see [LICENSE](LICENSE).

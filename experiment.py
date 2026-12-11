@@ -35,6 +35,11 @@ def per_row_max_error(out: torch.Tensor, ref: torch.Tensor) -> torch.Tensor:
     # out, ref shape: [1, T_out, C] -> returns [T_out]
     return (out - ref).abs().max(dim=-1).values.squeeze(0)
 
+def compute_metrics(out: torch.Tensor, ref: torch.Tensor) -> tuple[torch.Tensor, torch.Tensor]:
+    abs_err = (out - ref).abs().max(dim=-1).values.squeeze(0)
+    scale = ref.abs().mean()
+    rel_err = abs_err / scale
+    return abs_err, rel_err
 
 if __name__ == "__main__":
     torch.manual_seed(0)
@@ -54,21 +59,34 @@ if __name__ == "__main__":
         run_c = lookahead_offline                               # (c) lookahead offline
         run_d = run_chunked(lookahead_stem, x, use_cache=True)  # (d) lookahead + cache
         
-    print("number of frames//2: ",per_row_max_error(run_a, causal_offline).shape)
+    print("number of frames//2: ", per_row_max_error(run_a, causal_offline).shape)
     
     errors = {
-            # (a) Sanity check: causal streaming with cache should match causal offline (~0 error)
-            "a_causal_cache": per_row_max_error(run_a, causal_offline),
-            # (b) Missing past: causal streaming without cache zeros out every chunk start
-            "b_causal_nocache": per_row_max_error(run_b, causal_offline),
-            # (c) Mode baseline: measures how much lookahead differs from causal on the same weights
-            "c_lookahead_offline": per_row_max_error(run_c, causal_offline),
-            # (d) Missing future: isolates the error from missing future frames at chunk ends
-            "d_lookahead_cache": per_row_max_error(run_d, lookahead_offline),
-        }
+        # (a) Sanity check: causal streaming with cache should match causal offline (~0 error)
+        "a_causal_cache": per_row_max_error(run_a, causal_offline),
+        # (b) Missing past: causal streaming without cache zeros out every chunk start
+        "b_causal_nocache": per_row_max_error(run_b, causal_offline),
+        # (c) Mode baseline: measures how much lookahead differs from causal on the same weights
+        "c_lookahead_offline": per_row_max_error(run_c, causal_offline),
+        # (d) Missing future: isolates the error from missing future frames at chunk ends
+        "d_lookahead_cache": per_row_max_error(run_d, lookahead_offline),
+    }
+
+    causal_scale = causal_offline.abs().mean()
+    lookahead_scale = lookahead_offline.abs().mean()
+    rel_errors = {
+        "a_causal_cache": errors["a_causal_cache"] / causal_scale,
+        "b_causal_nocache": errors["b_causal_nocache"] / causal_scale,
+        "c_lookahead_offline": errors["c_lookahead_offline"] / causal_scale,
+        "d_lookahead_cache": errors["d_lookahead_cache"] / lookahead_scale,
+    }
     
     for name, err in errors.items():
-        print(f"{name:22s} | mean: {err.mean():.2e} | max: {err.max():.2e}")
+        rel = rel_errors[name]
+        print(
+            f"{name:22s} | abs mean: {err.mean():.2e} max: {err.max():.2e} "
+            f"| rel mean: {rel.mean():.2e} max: {rel.max():.2e}"
+        )
 
-    torch.save({"errors": errors, "chunk_rows": 4}, "errors.pt")
+    torch.save({"errors": errors, "rel_errors": rel_errors, "chunk_rows": 4}, "errors.pt")
     print("Saved per-row errors to errors.pt")
